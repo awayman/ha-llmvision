@@ -888,44 +888,41 @@ class LocalAI(Provider):
         response_text = response.get("choices")[0].get("message").get("content")
         return response_text
 
-    def _prepare_vision_data(self, call: dict) -> dict:
+    def _prepare_vision_data(self, call) -> dict:
         default_parameters = self._get_default_parameters(call)
         payload = {
             "model": self.model,
-            "messages": [{"role": "user", "content": []}],
-            "max_tokens": call.max_tokens,
+            "messages": [],
+            "max_tokens": call.get("max_tokens"),
             "temperature": default_parameters.get("temperature"),
             "top_p": default_parameters.get("top_p"),
         }
-        for image, filename in zip(call.base64_images, call.filenames):
+        # System prompt
+        payload["messages"].append({"role": "system", "content": self._get_system_prompt()})
+
+        # Memory if use_memory is set: insert memory images/content as a separate message
+        memory = call.get("memory")
+        if call.get("use_memory", False) and memory is not None:
+            memory_content = memory._get_memory_images(memory_type="LocalAI")
+            if memory_content:
+                payload["messages"].append({"role": "user", "content": memory_content})
+
+        # Then add live event images/content as a separate message
+        event_content = []
+        for image, filename in zip(call.get("base64_images", []), call.get("filenames", [])):
             tag = (
-                ("Image " + str(call.base64_images.index(image) + 1))
+                ("Image " + str(call.get("base64_images", []).index(image) + 1))
                 if filename == ""
                 else filename
             )
-            payload["messages"][0]["content"].append(
-                {"type": "text", "text": tag + ":"}
-            )
-            payload["messages"][0]["content"].append(
-                {
-                    "type": "image_url",
-                    "image_url": {"url": f"data:image/jpeg;base64,{image}"},
-                }
-            )
-        # User message
-        payload["messages"][0]["content"].append({"type": "text", "text": call.message})
-        # System prompt
-        payload["messages"].insert(
-            0, {"role": "system", "content": self._get_system_prompt()}
-        )
-
-        # Memory if use_memory is set
-        if getattr(call, "use_memory", False):
-            memory_content = call.memory._get_memory_images(memory_type="OpenAI")
-            if memory_content:
-                payload["messages"].insert(
-                    1, {"role": "user", "content": memory_content}
-                )
+            event_content.append({"type": "text", "text": tag + ":"})
+            event_content.append({
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+            })
+        # Add the user message at the end of event content
+        event_content.append({"type": "text", "text": call.get("message")})
+        payload["messages"].append({"role": "user", "content": event_content})
         return payload
 
     def _prepare_text_data(self, call: dict) -> dict:
@@ -981,7 +978,7 @@ class Ollama(Provider):
         response_text = response.get("message").get("content")
         return response_text
 
-    def _prepare_vision_data(self, call: dict) -> dict:
+    def _prepare_vision_data(self, call) -> dict:
         default_parameters = self._get_default_parameters(call)
         payload = {
             "model": self.model,
@@ -989,31 +986,32 @@ class Ollama(Provider):
             "stream": False,
             "keep_alive": default_parameters.get("keep_alive"),
             "options": {
-                "num_predict": call.max_tokens,
+                "num_predict": call.get("max_tokens"),
                 "temperature": default_parameters.get("temperature"),
                 "num_ctx": default_parameters.get("context_window"),
             },
         }
 
-        for image, filename in zip(call.base64_images, call.filenames):
+        # Memory if use_memory is set: insert memory images/messages first
+        if call.get("use_memory", False):
+            memory_content = call["memory"]._get_memory_images(memory_type="Ollama")
+            if memory_content:
+                payload["messages"].extend(memory_content)
+
+        # Then add live event images/messages
+        for image, filename in zip(call.get("base64_images", []), call.get("filenames", [])):
             tag = (
-                ("Image " + str(call.base64_images.index(image) + 1))
+                ("Image " + str(call["base64_images"].index(image) + 1))
                 if filename == ""
                 else filename
             )
             image_message = {"role": "user", "content": tag + ":", "images": [image]}
             payload["messages"].append(image_message)
-        prompt_message = {"role": "user", "content": call.message}
+        prompt_message = {"role": "user", "content": call.get("message")}
         # User message
         payload["messages"].append(prompt_message)
         # System prompt
         payload["system"] = self._get_system_prompt()
-
-        # Memory if use_memory is set
-        if getattr(call, "use_memory", False):
-            memory_content = call.memory._get_memory_images(memory_type="Ollama")
-            if memory_content:
-                payload["messages"].extend(memory_content)
 
         return payload
 
