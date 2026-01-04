@@ -52,85 +52,72 @@ class Memory:
         if memory_type == "OpenAI":
             if self.memory_images:
                 content.append({"type": "text", "text": memory_prompt})
-            for image in self.memory_images:
-                tag = self.memory_strings[self.memory_images.index(image)]
-
+            for tag, image in zip(self.memory_strings, self.memory_images):
                 content.append({"type": "text", "text": tag + ":"})
-                content.append(
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{image}"},
-                    }
-                )
+                content.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+                })
 
         elif memory_type == "OpenAI-legacy":
             if self.memory_images:
                 content.append({"type": "text", "text": memory_prompt})
-            for image in self.memory_images:
-                tag = self.memory_strings[self.memory_images.index(image)]
-
+            for tag, image in zip(self.memory_strings, self.memory_images):
                 content.append({"type": "text", "text": tag + ":"})
-                content.append(
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{image}"},
-                    }
-                )
+                content.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+                })
 
         elif memory_type == "Ollama":
             if self.memory_images:
                 content.append({"role": "user", "content": memory_prompt})
-            for image in self.memory_images:
-                tag = self.memory_strings[self.memory_images.index(image)]
+            for tag, image in zip(self.memory_strings, self.memory_images):
+                content.append({"role": "user", "content": tag + ":", "images": [image]})
 
-                content.append(
-                    {"role": "user", "content": tag + ":", "images": [image]}
-                )
+        elif memory_type == "LocalAI":
+            # LocalAI expects OpenAI-style content objects inside a single message's content array
+            if self.memory_images:
+                content.append({"type": "text", "text": memory_prompt})
+            for tag, image in zip(self.memory_strings, self.memory_images):
+                content.append({"type": "text", "text": tag + ":"})
+                content.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+                })
 
         elif memory_type == "Anthropic":
             if self.memory_images:
                 content.append({"type": "text", "text": memory_prompt})
-            for image in self.memory_images:
-                tag = self.memory_strings[self.memory_images.index(image)]
-
+            for tag, image in zip(self.memory_strings, self.memory_images):
                 content.append({"type": "text", "text": tag + ":"})
-                content.append(
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": "image/jpeg",
-                            "data": f"{image}",
-                        },
-                    }
-                )
+                content.append({
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/jpeg",
+                        "data": f"{image}",
+                    },
+                })
         elif memory_type == "Google":
             if self.memory_images:
                 content.append({"text": memory_prompt})
-            for image in self.memory_images:
-                tag = self.memory_strings[self.memory_images.index(image)]
-
+            for tag, image in zip(self.memory_strings, self.memory_images):
                 content.append({"text": tag + ":"})
-                content.append(
-                    {"inline_data": {"mime_type": "image/jpeg", "data": image}}
-                )
+                content.append({"inline_data": {"mime_type": "image/jpeg", "data": image}})
         elif memory_type == "AWS":
             if self.memory_images:
                 content.append({"text": memory_prompt})
-            for image in self.memory_images:
-                tag = self.memory_strings[self.memory_images.index(image)]
-
+            for tag, image in zip(self.memory_strings, self.memory_images):
                 content.append({"text": tag + ":"})
-                content.append(
-                    {
-                        "image": {
-                            "format": "jpeg",
-                            "source": {"bytes": base64.b64decode(image)},
-                        }
+                content.append({
+                    "image": {
+                        "format": "jpeg",
+                        "source": {"bytes": base64.b64decode(image)},
                     }
-                )
+                })
         else:
-            return None
+            return []
 
         return content
 
