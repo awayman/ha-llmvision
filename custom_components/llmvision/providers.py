@@ -995,13 +995,23 @@ class Ollama(Provider):
             },
         }
 
-        # Memory if use_memory is set: insert memory images/messages first
+        # --- Memory images/messages first, with explicit intro ---
         if getattr(call, "use_memory", False) and getattr(call, "memory", None):
             memory_content = call.memory._get_memory_images(memory_type="Ollama")
             if memory_content:
+                payload["messages"].append({
+                    "role": "user",
+                    "content": "The following images and descriptions are for reference only. Do not treat them as part of the current event.",
+                })
                 payload["messages"].extend(memory_content)
 
-        # Then add live event images/messages
+        # --- Separator before live event images ---
+        payload["messages"].append({
+            "role": "user",
+            "content": "Now, here are the images for the current event:",
+        })
+
+        # --- Live event images/messages ---
         for image, filename in zip(call.base64_images, call.filenames):
             tag = (
                 ("Image " + str(call.base64_images.index(image) + 1))
@@ -1011,12 +1021,15 @@ class Ollama(Provider):
             image_message = {"role": "user", "content": tag + ":", "images": [image]}
             payload["messages"].append(image_message)
 
-        # Add the user prompt as a final message
+        # --- Add the user prompt as a final message ---
         prompt_message = {"role": "user", "content": call.message}
         payload["messages"].append(prompt_message)
 
-        # Add the system prompt
+        # --- Add the system prompt ---
         payload["system"] = self._get_system_prompt()
+
+        # --- Debug logging of the full prompt payload ---
+        _LOGGER.debug("Ollama vision payload: %s", payload)
 
         return payload
 
